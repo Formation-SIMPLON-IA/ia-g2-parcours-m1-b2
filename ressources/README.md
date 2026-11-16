@@ -43,8 +43,8 @@ ordre des tâches, rendu, preuves) est dans le
 > Tu dois **récupérer ton modèle de M1-B1** (`pyrenex_risk_v2.joblib` +
 > `pyrenex_risk_v2.json`) et le placer dans `models/`. Le template ne le
 > contient pas : c'est **ton** artefact de M1-B1. Il est committé dans ton
-> repo. S'il manque ou ne se charge pas, dis-le dans le fil Discord du brief :
-> la formatrice t'en donne un de référence.
+> repo. S'il manque ou ne se charge pas, suis la procédure du
+> [`README.md`](../README.md) racine, section « Le modèle ».
 
 ---
 
@@ -59,7 +59,7 @@ ordre des tâches, rendu, preuves) est dans le
 - Un **middleware Loguru** avec `request_id` + latence + format structuré
 - Un **README** avec schéma Mermaid, démarrage en 3 commandes et 3 preuves écrites
 - Un **tag git** `v0.1.0-api` sur le commit final
-- Un repo `M1-B2-scoring-api-<prénom>` propre, tout sur `main`
+- Un repo `M1-B2-scoring-api-<prenom>` propre, tout sur `main`
 
 Compétence visée : **C6 niveau 2 (adapter)**.
 
@@ -78,7 +78,7 @@ brief par l'outillage formateur.
 1. **Swagger** : ouvre `http://localhost:8000/docs` — souvent le plus rapide
    pour débugger une route FastAPI.
 2. **Lis les logs Loguru** dans la console pour repérer les exceptions
-   (entrée tronquée + latence).
+   (méthode, chemin, statut, latence, `request_id` ; jamais de body).
 3. **Test sans Docker d'abord** : `uvicorn app.main:app --reload` puis
    `curl /predict`. Si ça marche, le problème est dans le Dockerfile.
 4. **Test avec Docker ensuite** : si `curl` ne répond pas, vérifie le

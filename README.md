@@ -2,7 +2,7 @@
 
 > **Repo template GitHub.** Clique sur **« Use this template »** en haut à
 > droite de cette page, puis **Create a new repository**. Nomme-le
-> `M1-B2-scoring-api-<prénom>` sur **ton** compte GitHub personnel, clone-le,
+> `M1-B2-scoring-api-<prenom>` sur **ton** compte GitHub personnel, clone-le,
 > et travaille dedans. Travail individuel.
 
 L'énoncé complet est publié sur **Simplonline** : c'est lui qui fait foi pour
@@ -33,6 +33,7 @@ pip install -r requirements.txt
 # uv pip install -r requirements.txt
 
 # 3. Ton modèle de M1-B1 (voir la section suivante), puis ajoute-le à Git
+#    Adapte le chemin vers ton repo M1-B1 (ici : un dossier voisin).
 cp ../M1-B1-scoring-<prenom>/models/pyrenex_risk_v2.joblib ./models/
 cp ../M1-B1-scoring-<prenom>/models/pyrenex_risk_v2.json   ./models/
 git add models/ && git commit -m "chore(model): add M1-B1 model and metadata"
@@ -46,11 +47,14 @@ Le service ne démarre pas sans `models/pyrenex_risk_v2.joblib` et
 `models/pyrenex_risk_v2.json`. Les deux fichiers sont **committés dans ton
 repo** : ils sont nécessaires au build Docker et à la correction.
 
-Si ton modèle de M1-B1 manque ou ne se charge pas, dis-le dans le fil Discord
-du brief avant de commencer : la formatrice t'en donne un de référence (mêmes
-noms de fichiers, mêmes versions de bibliothèques). Sans modèle, le test de
-contrat est `SKIPPED` et les tests d'API sont en erreur : ce n'est pas un
-succès.
+Si ton modèle de M1-B1 manque ou ne se charge pas, écris à la formatrice, en
+message privé ou dans le fil Discord du brief, au choix : elle t'envoie un
+modèle de référence (mêmes noms de fichiers, mêmes versions de bibliothèques).
+Sans modèle, `pytest -v` donne 1 `SKIPPED` (test de contrat) et 3 erreurs
+(tests d'API) : ce n'est pas un succès.
+
+Les métadonnées `.json` ont une clé `feature_columns` qui contient deux listes,
+`numeric` et `categorical` : ton schéma Pydantic doit les refléter.
 
 Les versions de `scikit-learn`, `pandas`, `numpy` et `joblib` de
 `requirements.txt` sont celles de M1-B1. Si tu en changes une, tu peux casser
@@ -91,7 +95,7 @@ Le détail, les durées et les critères sont dans l'énoncé Simplonline.
 
 **Séance 2**
 
-7. Finitions : relecture, imports, type hints, 3 preuves dans le README, tag poussé, lien déposé sur Simplonline
+7. Finitions : relecture, imports, type hints, 3 preuves dans le README, tag poussé, lien déposé sur Simplonline. La formatrice présente aussi quelques points communs vus à la correction de M1-B1 : elle expose, personne n'est interrogé, le résumé est posté dans le fil.
 
 Pour t'aider : Swagger sur `http://localhost:8000/docs`, les mini-cours de
 [`./ressources/`](./ressources/), puis le fil Discord du brief.

@@ -32,7 +32,7 @@ peut pas accepter une image 4 Go qui tourne en root.
 > 🔑 **Règle d'or du Dockerfile production** : *si ton image démarre en local
 > mais pas en CI/CD ou sur le poste d'un collègue, elle n'est pas livrable*.
 > L'objectif d'une image n'est pas « ça tourne chez moi » — c'est « ça tourne
-> partout, à l'identique, sous user non-root, en moins de 30 s ».
+> partout, à l'identique, sous user non-root, en moins de 60 s ».
 
 ## Concepts clés
 
@@ -182,7 +182,7 @@ docker stop pyrenex-api && docker rm pyrenex-api
    dans `app/main.py` et rebuild. Le 2ᵉ build doit être **beaucoup plus
    rapide** (cache des layers).
 3. **Démarre le container** avec `docker run -d -p 8000:8000 …`. Au bout
-   de 15-30 s, `docker ps` doit afficher `(healthy)`.
+   de 60 s au plus, `docker ps` doit afficher `(healthy)`.
 4. **Vérifie le user** : `docker exec -it pyrenex-api whoami` → `appuser`,
    **pas** `root`.
 5. **Bonus multi-stage** : essaie une version multi-stage qui sépare
@@ -264,4 +264,4 @@ data/
 - [ ] `CMD` en forme exec, `--host 0.0.0.0`
 - [ ] `.dockerignore` présent
 - [ ] Image finale < 1 Go (`docker images`)
-- [ ] `docker ps` affiche `(healthy)` au bout de 30 s
+- [ ] `docker ps` affiche `(healthy)` en moins de 60 s

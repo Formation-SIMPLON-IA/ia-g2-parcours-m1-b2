@@ -54,7 +54,7 @@ Dernière vérification : 2026-05-18
 - **FastAPI — examples** : <https://github.com/tiangolo/fastapi/tree/master/docs_src>
   - État : ✅ vérifié le 2026-05-18
 - **Repo template M1-B2** (Formation-SIMPLON-IA) : <https://github.com/Formation-SIMPLON-IA/ia-g2-parcours-m1-b2>
-  - Accès via *« Use this template »* — crée ton repo perso `M1-B2-scoring-api-<prénom>`
+  - Accès via *« Use this template »* — crée ton repo perso `M1-B2-scoring-api-<prenom>`
   - État : ✅ accessible aux membres de l'organisation (privé)
 
 ## Livres (bibliothèque interne formatrice, non-publics)

@@ -1,6 +1,6 @@
 """Pydantic schemas for the Pyrenex Risk API.
 
-TODO — Align LoanApplication with the feature_columns from your
+TODO — Align LoanApplication with the feature_columns (numeric + categorical) from your
 pyrenex_risk_v2.json metadata (M1-B1 output).
 """
 from __future__ import annotations

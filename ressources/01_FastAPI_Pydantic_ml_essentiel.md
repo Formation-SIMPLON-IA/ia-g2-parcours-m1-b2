@@ -49,7 +49,7 @@ avec CI/CD.
 >
 > - un schéma d'entrée **strict et documenté** (Swagger auto)
 > - une route `/info` qui **dit qui tourne** (version modèle + API)
-> - une gestion d'erreurs **honnête** (422 / 500 / 503, jamais 200 menteur)
+> - une gestion d'erreurs **honnête** (422 / 500, jamais 200 menteur)
 > - un service **stateless prêt pour le scaling horizontal** (modèle en mémoire, pas dans la requête)
 >
 > Bref : un service **prêt pour la prod**, pas un POC qui tourne sur ton poste.
@@ -58,7 +58,8 @@ avec CI/CD.
 
 ### Schéma Pydantic aligné sur le modèle
 
-Le `pyrenex_risk_v2.json` produit en M1-B1 expose la liste `feature_columns`.
+Le `pyrenex_risk_v2.json` produit en M1-B1 expose la clé `feature_columns`, qui
+contient deux listes : `feature_columns.numeric` et `feature_columns.categorical`.
 **Ton schéma Pydantic doit refléter ces colonnes** :
 
 ```python
@@ -109,10 +110,10 @@ pour M5 (vérif déploiement CI/CD).
 |---|---|---|
 | **422 Unprocessable Entity** | Input mal formé (champ manquant, type invalide, valeur hors bornes) | Le client API — il doit corriger sa requête |
 | **500 Internal Server Error** | Le modèle a planté (joblib corrompu, fichier introuvable) | Toi — le service est cassé |
-| **503 Service Unavailable** | Le modèle n'est pas chargé (lifespan a échoué) | Toi — relancer le service |
+| **503 Service Unavailable** | Le service est indisponible. Dans ce brief, le service refuse de démarrer sans modèle : aucun 503 à écrire ni à tester | Toi — relancer le service |
 
 **Règle** : ne **jamais retourner 200 avec une prédiction bidon**. Si tu doutes,
-plante avec 500 ou 503 — au moins le métier sait que c'est cassé.
+plante avec 500 — au moins le métier sait que c'est cassé.
 
 ### Sécurité minimale en M1, durcissement en M5
 
@@ -336,8 +337,8 @@ fautif et la règle violée (`field required`, `value is not a valid float`,
 ## Vérification (checklist apprenant)
 
 - [ ] Mon schéma `LoanApplication` est aligné sur `feature_columns` du modèle
-- [ ] J'ai au moins 3 `Field(..., ge=…, le=…)` justifiés par l'EDA
-- [ ] `/health` retourne 200 OK / 503 si modèle absent
+- [ ] J'ai au moins une borne `Field(..., gt=…)` ou `ge`/`le` sur un champ numérique (par exemple `loan_amnt > 0`)
+- [ ] `/health` retourne 200 OK avec `{"status": "ok"}`
 - [ ] `/info` retourne version, date, métriques, feature_columns
 - [ ] `/predict` retourne `{prediction, probability, model_version, request_id}`
 - [ ] Un input invalide reçoit **422**, pas 500

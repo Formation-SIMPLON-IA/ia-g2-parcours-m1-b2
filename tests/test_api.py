@@ -1,10 +1,11 @@
 """M1-B2 — API tests.
 
-3 tests required (health, predict valid, predict invalid).
-Bonus tests welcome (deterministic, info schema, etc.).
+At least 3 API tests are required (health, predict valid, predict invalid).
+Optional: an /info test, an out-of-bounds test (e.g. negative loan_amnt).
 """
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 
@@ -27,7 +28,7 @@ def test_predict_valid_payload(client: TestClient, valid_payload: dict) -> None:
     # assert 0.0 <= data["probability"] <= 1.0
     # assert "request_id" in data
     # assert "model_version" in data
-    pass
+    pytest.skip("TODO: implement")
 
 
 def test_predict_missing_field_returns_422(
@@ -41,7 +42,8 @@ def test_predict_missing_field_returns_422(
     # response = client.post("/predict", json=invalid)
     # assert response.status_code == 422
     # assert "loan_amnt" in response.text
-    pass
+    pytest.skip("TODO: implement")
 
 
-# TODO — Add at least one bonus test (e.g. test_predict_is_deterministic)
+# TODO — Optional: add a /info test (5 required keys + api_version) and an
+# out-of-bounds test (422).
