@@ -1,7 +1,6 @@
 # Loguru — Middleware FastAPI avec request_id — Mini-cours
 
 > Brief associé : M1-B2
-> Durée de lecture + pratique : ~30 min
 > Pré-requis : Loguru vu en M0-B1, FastAPI fonctionnel en local.
 
 ## Pourquoi ce mini-cours est différent de M0-B1 ?
@@ -77,17 +76,25 @@ quelle requête l'a déclenché**. Avec `request_id` :
 ### Schéma de log d'accès FastIA — contrat minimal
 
 Pour toute API ML produite par FastIA, le format de log d'accès **doit**
-contenir au minimum ces 7 clés (pas plus, pas moins) :
+contenir au minimum ces 7 informations. Tu peux en ajouter, jamais en
+retirer :
 
-| Clé | Type | Pourquoi obligatoire |
+| Information | Où la trouver dans la ligne JSON de Loguru | Pourquoi obligatoire |
 |---|---|---|
-| `timestamp` | ISO 8601 UTC | Corrélation temporelle inter-services |
-| `level` | string (`INFO`, `WARNING`, `ERROR`) | Filtrage en agrégation |
-| `method` | `GET`, `POST`… | Identification de la route HTTP |
-| `path` | `/predict`, `/health`… | Identification de l'endpoint |
-| `status` | int (200, 422, 500…) | Détection des erreurs |
-| `latency_ms` | float | Mesure de performance (p50 / p95 / p99) |
-| `request_id` | string (UUID) | Corrélation cross-services et cross-logs |
+| `timestamp` | `record.time` (`record.time.repr`, `record.time.timestamp`) | Corrélation temporelle inter-services |
+| `level` | `record.level.name` (`INFO`, `WARNING`, `ERROR`) | Filtrage en agrégation |
+| `method` | `record.extra.method` | Identification de la route HTTP |
+| `path` | `record.extra.path` | Identification de l'endpoint |
+| `status` | `record.extra.status` | Détection des erreurs |
+| `latency_ms` | `record.extra.latency_ms` | Mesure de performance (p50 / p95 / p99) |
+| `request_id` | `record.extra.request_id` | Corrélation cross-services et cross-logs |
+
+**Tu n'as pas à aplatir le JSON.** Avec `serialize=True`, Loguru écrit une
+ligne JSON à deux clés de premier niveau, `text` (la ligne lisible) et
+`record` (le dictionnaire complet). Les 7 informations ci-dessus s'y trouvent
+déjà : `request_id`, `method`, `path`, `status` et `latency_ms` dans
+`record.extra` (c'est ce que fait `logger.bind(...)` et les arguments nommés
+du `logger.log(...)` du middleware), `timestamp` et `level` dans `record`.
 
 Au lieu de :
 
@@ -95,19 +102,30 @@ Au lieu de :
 2025-03-20 10:23:15 | INFO | POST /predict 200 — 45ms
 ```
 
-Tu produis :
+Loguru écrit (extrait d'une vraie ligne de `logs/api.log`, raccourci : les
+autres clés de `record` — `file`, `function`, `line`, `process`… — sont
+omises ici) :
 
 ```json
 {
-  "timestamp": "2025-03-20T10:23:15Z",
-  "level": "INFO",
-  "method": "POST",
-  "path": "/predict",
-  "status": 200,
-  "latency_ms": 45,
-  "request_id": "a3f9..."
+  "text": "2026-11-16 09:48:52.735 | INFO     | app.middleware:dispatch:40 - GET /health 200 0.22ms\n",
+  "record": {
+    "time": {"repr": "2026-11-16 09:48:52.735026+01:00", "timestamp": 1794818932.735026},
+    "level": {"name": "INFO", "no": 20, "icon": "ℹ️"},
+    "extra": {
+      "request_id": "32ecc706-6dde-4973-b7f4-16ceeec0323c",
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "latency_ms": 0.22
+    },
+    "message": "GET /health 200 0.22ms"
+  }
 }
 ```
+
+(La vraie ligne tient sur une seule ligne ; elle est indentée ici pour la
+lecture.)
 
 → Parsable par n'importe quel outil de log aggregation (Grafana Loki, ELK,
 Datadog) en M5, sans ré-écriture.
@@ -181,7 +199,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         try:
             response = await call_next(request)
             status_code = response.status_code
-        except Exception as exc:
+        except Exception:
             logger.bind(request_id=request_id).exception(
                 "Unhandled exception in request"
             )
@@ -216,7 +234,7 @@ from app.middleware import LoggingMiddleware
 
 # Configuration Loguru (au démarrage du module)
 LOGS_DIR = Path(__file__).parent.parent / "logs"
-LOGS_DIR.mkdir(exist_ok=True)
+LOGS_DIR.mkdir(exist_ok=True)  # dans Docker, logs/ doit appartenir à appuser (mini-cours 02)
 
 logger.remove()  # vire le handler par défaut
 logger.add(sys.stderr, level="INFO", colorize=True)
@@ -255,7 +273,7 @@ le log structuré JSON dans `logs/api.log` et le format coloré dans la console.
    ```
    Vérifie que les 2 lignes de log ont **le même `request_id`** → tu peux
    les corréler.
-5. **Vérifie la rotation** : génère assez de logs pour dépasser 10 Mo
+5. **Vérifie la rotation** (facultatif, non évalué) : génère assez de logs pour dépasser 10 Mo
    (boucle `for` avec curl) → un fichier `.gz` doit apparaître.
 6. **Bonus** : ajoute une métrique `payload_size` dans le log (taille du
    body en bytes). Utile en M5 pour détecter les requêtes anormales.

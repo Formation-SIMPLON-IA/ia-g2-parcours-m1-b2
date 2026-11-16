@@ -1,7 +1,6 @@
 # Pytest + TestClient FastAPI — Mini-cours
 
 > Brief associé : M1-B2
-> Durée de lecture + pratique : ~40 min
 > Pré-requis : API FastAPI fonctionnelle en local, M0-B1 vu.
 
 ## Pourquoi ce mini-cours est différent de M0-B1 ?
@@ -9,8 +8,8 @@
 En M0-B1, tu testais une API NLP qui retournait des classes. Ici :
 
 - Tu testes une **API ML tabulaire** avec **bornes Pydantic strictes**
-- Tu dois tester le **422** sur input invalide (geste cœur, exigé par
-  Sophie Léger pour validation IT)
+- Tu dois tester le **422** sur input invalide (geste cœur, attendu par
+  l'équipe IT de Pyrenex)
 - Tu introduis des **fixtures partagées** entre tests (instance de client,
   payload type)
 - Tu testes en **local** ET **dans le container** (intégration)
@@ -170,12 +169,16 @@ modèle** (cf. section précédente) :
 1. **`/health` répond 200** (sanity check)
 2. **`/predict` avec input valide** : 200, structure de réponse OK,
    probabilité dans `[0, 1]`
-3. **`/predict` avec input invalide** : 422, message d'erreur cohérent
+3. **`/predict` avec input invalide** : 422 pour un champ obligatoire
+   manquant **et** 422 pour un champ numérique de type faux (par exemple
+   `"loan_amnt": "abc"`) ; un test paramétré ou deux tests, au choix. Avec
+   `/health` et `/predict` valide, cela fait au moins 3 tests d'API. Le test
+   hors borne (`loan_amnt` négatif) est facultatif.
 
 Tests souhaitables en plus :
 
-4. **`/info` retourne les 5 clés obligatoires** des métadonnées (cf. M1-B1
-   mini-cours 05), toutes non-nulles
+4. **`/info` retourne les 5 clés obligatoires** des métadonnées plus
+   `api_version` (cf. mini-cours 05), toutes non nulles
 5. **`/predict` invariant** : 2 appels identiques renvoient la même prédiction
 6. **Test d'intégration Docker** : `docker run` + `curl` (lancé séparément,
    pas via pytest — voir piège plus bas)
@@ -206,8 +209,11 @@ def test_info_exposes_version(client: TestClient) -> None:
     response = client.get("/info")
     assert response.status_code == 200
     data = response.json()
-    assert "model_version" in data
-    assert "created_at" in data
+    for key in (
+        "model_version", "created_at", "sklearn_version",
+        "dataset_sha256", "metrics_holdout", "api_version",
+    ):
+        assert data.get(key) is not None, f"clé absente ou nulle : {key}"
 
 
 def test_predict_valid_payload(client: TestClient, valid_payload: dict) -> None:
@@ -228,6 +234,12 @@ def test_predict_missing_field_returns_422(client: TestClient, valid_payload: di
     assert "loan_amnt" in response.text  # le champ manquant est nommé
 
 
+def test_predict_wrong_type_returns_422(client: TestClient, valid_payload: dict) -> None:
+    invalid = {**valid_payload, "loan_amnt": "abc"}
+    response = client.post("/predict", json=invalid)
+    assert response.status_code == 422
+
+
 def test_predict_out_of_bounds_returns_422(client: TestClient, valid_payload: dict) -> None:
     invalid = {**valid_payload, "loan_amnt": -1000}
     response = client.post("/predict", json=invalid)
@@ -241,14 +253,14 @@ def test_predict_is_deterministic(client: TestClient, valid_payload: dict) -> No
     assert abs(r1["probability"] - r2["probability"]) < 1e-9
 ```
 
-Lance : `pytest -v` → 6 tests passent.
+Lance : `pytest -v` → 8 tests passent : les 7 de ce fichier plus le test de contrat (`tests/test_model_contract.py`), qui s'exécute en premier.
 
 ## Exercice guidé
 
 1. Crée `tests/conftest.py` avec les fixtures `client` et `valid_payload`.
-2. Implémente **les 3 tests obligatoires** (health, predict valide,
-   predict invalide).
-3. Lance `pytest -v` → 3/3 verts. Sinon, **lis l'erreur** avant de
+2. Implémente **les tests obligatoires** : health, predict valide,
+   predict invalide (422 pour un champ manquant et 422 pour un type faux).
+3. Lance `pytest -v` → tous verts. Sinon, **lis l'erreur** avant de
    modifier le code (souvent un mismatch de schéma).
 4. **Lance les tests dans le container** — attention au piège : le
    `.dockerignore` du mini-cours 02 exclut volontairement `tests/` de
@@ -256,13 +268,17 @@ Lance : `pytest -v` → 6 tests passent.
    Deux options propres, **commence par la A qui marche tout de suite** :
 
    **Option A — volume monté au runtime** (la voie rapide en M1, recommandée
-   pour le dev itératif et pour ce brief) :
+   pour le dev itératif et pour ce brief). `pytest` et `httpx` sont déjà dans
+   `requirements.txt`, donc dans l'image : rien à installer.
 
    ```bash
-   docker run --rm -v $(pwd)/tests:/home/appuser/app/tests \
-       --entrypoint sh pyrenex-risk-api:v0.1.0 \
-       -c "pip install --quiet pytest httpx && pytest -v"
+   docker run --rm -v $(pwd)/tests:/home/appuser/app/tests pyrenex-risk-api:v0.1.0 pytest -v
    ```
+
+   PowerShell : remplace `$(pwd)` par `${PWD}`. Deux `PytestCacheWarning ...
+   Permission denied` peuvent s'afficher : le dossier de travail appartient à
+   `root`, pytest n'y crée pas son cache. C'est sans conséquence ;
+   `pytest -v -p no:cacheprovider` les supprime.
 
    Le `.dockerignore` n'intervient pas ici (rien n'est copié à la build), le
    dossier `tests/` du host est exposé en lecture dans le container au
@@ -274,8 +290,7 @@ Lance : `pytest -v` → 6 tests passent.
    ```dockerfile
    # Dockerfile.test
    FROM pyrenex-risk-api:v0.1.0
-   COPY tests/ /home/appuser/app/tests/
-   RUN pip install --no-cache-dir pytest httpx
+   COPY --chown=appuser:appuser tests/ ./tests/
    CMD ["pytest", "-v"]
    ```
 
@@ -286,14 +301,14 @@ Lance : `pytest -v` → 6 tests passent.
 
    ⚠️ **Subtilité** : tel quel ce build échoue avec
    `"/tests": not found` car le `.dockerignore` exclut `tests/` du contexte
-   de build. Deux contournements propres en M5 (au choix) :
-   - créer un `.dockerignore` dédié `Dockerfile.test.dockerignore` qui
-     n'exclut pas `tests/` (depuis Docker 25+, syntaxe `# syntax=docker/dockerfile:1.7-labs` + variable `BUILDKIT_DOCKERFILE`),
-   - ou retirer temporairement `tests/` du `.dockerignore` le temps du
-     build (cf. workflow CI/CD M5).
+   de build. Solution : à côté de `Dockerfile.test`, crée un fichier
+   `Dockerfile.test.dockerignore` (même nom que le Dockerfile, suffixe
+   `.dockerignore`) : BuildKit, le moteur de build par défaut de Docker
+   Desktop, l'utilise à la place du `.dockerignore` pour ce build. Recopie le
+   contenu du `.dockerignore` en retirant la ligne `tests/`.
 5. **Bonus** : ajoute un test `test_predict_is_deterministic` (cf. ci-dessus).
 
-**Solution attendue (point 3)** : 3/3 verts en local, **vert immédiatement
+**Solution attendue (point 3)** : tous verts en local, **vert immédiatement
 sans modif de code applicatif**. Si tu dois modifier `app/main.py` pour
 faire passer les tests, c'est que **le code n'était pas correct au départ**
 → note la correction dans ton commit.
@@ -302,7 +317,7 @@ faire passer les tests, c'est que **le code n'était pas correct au départ**
 
 | Piège | Conséquence |
 |---|---|
-| `TestClient(app)` au lieu de `with TestClient(app) as client:` | Le `lifespan` ne se déclenche pas → modèle non chargé → 503 |
+| `TestClient(app)` au lieu de `with TestClient(app) as client:` | Le `lifespan` ne se déclenche pas → modèle non chargé → `/health` répond 503 |
 | Fixture `client` sans `scope="module"` | Lifespan rejoué à chaque test, lent |
 | Tester `predict_proba` avec `assert == 0.3` (égalité stricte) | Faux positifs/négatifs sur les arrondis flottants |
 | Tester un champ Pydantic spécifique (ex. `loan_amnt < 500 → 422`) en boucle | Code dupliqué, fragile aux changements de schéma |
@@ -314,7 +329,7 @@ faire passer les tests, c'est que **le code n'était pas correct au départ**
 
 | Symptôme | Cause probable |
 |---|---|
-| `503 Model not loaded` dans les tests | Lifespan non déclenché — utiliser `with TestClient(app) as client:` |
+| `503 Model not loaded` sur `/health` dans les tests | Lifespan non déclenché — utiliser `with TestClient(app) as client:` (le service lancé par uvicorn ou Docker, lui, refuse de démarrer sans modèle) |
 | `FileNotFoundError` sur le `.joblib` en test | Path relatif au cwd — pytest se lance souvent depuis la racine du repo |
 | Tests verts en local, rouges en CI | Modèle absent en CI (`.joblib` non commité) — le committer dans `models/`, ou utiliser un modèle léger pour les tests |
 | `422` au lieu de `200` sur un payload qu'on pense valide | Mismatch entre `valid_payload` et schéma Pydantic — lire le message d'erreur |
@@ -340,7 +355,7 @@ faire passer les tests, c'est que **le code n'était pas correct au départ**
 
 - [ ] J'ai un `tests/conftest.py` avec **au moins 2 fixtures** réutilisables
 - [ ] J'ai un `test_model_contract` qui valide le `.joblib` **avant** les tests d'API
-- [ ] J'ai **≥ 3 tests d'API** qui couvrent : health, predict valide, predict invalide (422)
+- [ ] J'ai **≥ 3 tests d'API** qui couvrent : health, predict valide, predict invalide (422 pour un champ manquant et 422 pour un type faux)
 - [ ] `pytest -v` vert en local — contract test **d'abord**, puis routes
 - [ ] J'ai lancé `pytest` **dans le container** (via `Dockerfile.test` ou volume monté) et c'est vert aussi
 - [ ] Aucun test ne dépend de l'ordre d'exécution (chacun peut tourner seul)

@@ -1,7 +1,6 @@
 # Versionning d'un modèle ML — Mini-cours
 
 > Brief associé : M1-B2
-> Durée de lecture + pratique : ~30 min
 > Pré-requis : modèle persisté en M1-B1 avec `.json` métadonnées.
 
 ## Pourquoi cette techno ?
@@ -90,8 +89,8 @@ décidé de refuser ce crédit le 12 juillet ? »*.
 
 Le mini-cours `05_Persistance` de M1-B1 a posé un **contrat minimum** :
 **5 clés obligatoires** dans le `.json` adjacent au `.joblib`. En M1-B2,
-**toutes ces clés doivent être exposées par `/info`**, plus 1 clé propre
-à l'API :
+**toutes ces clés doivent être exposées par `/info`**, sous ces noms exacts,
+plus 1 clé propre à l'API :
 
 | Clé exposée par `/info` | Source | Pourquoi |
 |---|---|---|
@@ -103,10 +102,10 @@ Le mini-cours `05_Persistance` de M1-B1 a posé un **contrat minimum** :
 | `api_version` | `app.version` (FastAPI) | Identification de l'API (distincte du modèle) |
 
 > 💡 **Cohérence du quatuor** : si une des 5 clés obligatoires est `null`
-> ou manquante au runtime, ton `/info` ment au client métier et au DPO. Le
-> **test `test_info_exposes_metadata`** doit vérifier que les 6 clés
-> ci-dessus sont **présentes et non-nulles** — sinon le déploiement est
-> refusé. C'est exactement ce qu'on automatisera comme gate CI/CD en M5.
+> ou manquante au runtime, ton `/info` ment au client métier et au DPO. Un
+> **test `/info`** (facultatif dans ce brief, non évalué) vérifie que les 6
+> clés ci-dessus sont **présentes et non nulles**. C'est exactement ce qu'on
+> automatisera comme gate CI/CD en M5.
 
 ### Le lien avec MLOps M5
 
@@ -161,12 +160,17 @@ async def info() -> dict:
         "api_version": app.version,                                  # "0.1.0"
         "model_name": app.state.metadata["model_name"],              # "pyrenex_risk_v2"
         "model_version": app.state.metadata["model_version"],        # "v2.0.0"
-        "model_created_at": app.state.metadata["created_at"],
-        "metrics_holdout": app.state.metadata.get("metrics_holdout"),
+        "created_at": app.state.metadata["created_at"],
+        "metrics_holdout": app.state.metadata["metrics_holdout"],
         "sklearn_version": app.state.metadata["sklearn_version"],
         "dataset_sha256": app.state.metadata["dataset_sha256"],
     }
 ```
+
+`metrics_holdout` contient d'autres métriques selon ton modèle ; l'exemple
+n'en montre que deux. Une clé absente du `.json` doit lever une `KeyError`
+(donc une 500 visible), pas disparaître en silence : c'est pourquoi on écrit
+`["clé"]` et non `.get("clé")`.
 
 Test :
 
@@ -179,8 +183,8 @@ curl http://localhost:8000/info | jq
   "api_version": "0.1.0",
   "model_name": "pyrenex_risk_v2",
   "model_version": "v2.0.0",
-  "model_created_at": "2025-03-19T16:42:00Z",
-  "metrics_holdout": { "f1_macro": 0.701, "roc_auc": 0.741 },
+  "created_at": "2026-11-16T08:18:33.291442+00:00",
+  "metrics_holdout": { "f1_macro": 0.613, "roc_auc": 0.7371 },
   "sklearn_version": "1.5.1",
   "dataset_sha256": "a3f9b8..."
 }
@@ -201,8 +205,8 @@ curl http://localhost:8000/info | jq
 4. **Bonus pédagogique** : simule un bump patch. Imagine que tu réentraînes
    sur Lending Club + 1 mois de données. Comment versionnerais-tu ?
    `v2.0.0` → `v2.0.1` (patch) **OU** `v2.0.0` → `v2.1.0` (minor) ?
-   Justifie dans ton README.
-5. **Bonus M5** : créé une **GitHub Release** depuis le tag `v0.1.0-api`
+   Justifie dans ton README (facultatif, non évalué).
+5. **Bonus M5** : crée une **GitHub Release** depuis le tag `v0.1.0-api`
    avec un changelog court.
 
 **Solution attendue (point 4)** : si seul le dataset a changé (pas

@@ -34,6 +34,3 @@ logs/*.gz
 # Variables d'env
 .env
 .env.local
-
-# Docker
-# (.dockerignore est dans le repo, séparé)

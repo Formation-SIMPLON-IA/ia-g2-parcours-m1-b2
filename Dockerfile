@@ -19,12 +19,20 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY --chown=appuser:appuser app/ ./app/
 COPY --chown=appuser:appuser models/ ./models/
 
+# 5bis. TODO — Dossier de logs : l'application écrit dans logs/ (app/main.py).
+#    `logs/` est exclu de l'image par .dockerignore et WORKDIR crée un dossier
+#    qui appartient à root : sans cette étape le service plante au démarrage
+#    (PermissionError). Crée le dossier et donne-en la propriété à appuser :
+#    RUN mkdir -p logs && chown -R appuser:appuser logs
+#    (cette ligne vient AVANT le passage à USER appuser)
+
 # 6. TODO — Passer au user appuser
 
 # 7. Port exposé (documentaire)
 EXPOSE 8000
 
-# 8. TODO — Healthcheck (cf. mini-cours 02)
+# 8. TODO — Healthcheck (cf. mini-cours 02) : --interval=10s --timeout=5s
+#    --start-period=15s --retries=3
 
 
 # 9. TODO — CMD uvicorn (en forme exec, --host 0.0.0.0, port 8000)

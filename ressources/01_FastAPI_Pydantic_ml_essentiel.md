@@ -1,7 +1,6 @@
 # FastAPI + Pydantic pour servir un modèle ML — Mini-cours
 
 > Brief associé : M1-B2
-> Durée de lecture + pratique : ~40 min
 > Pré-requis : tu as **déjà fait** M0-B1 et M0-B2 (FastAPI + Pydantic pour intégrer un modèle livré).
 > Modèle `pyrenex_risk_v2.joblib` + `pyrenex_risk_v2.json` disponibles localement.
 
@@ -91,15 +90,21 @@ L'endpoint `/info` doit retourner ce que ton client métier veut savoir :
 ```python
 @app.get("/info")
 async def info() -> dict:
-    """Return loaded model metadata."""
+    """Return loaded model metadata + API version."""
+    meta = app.state.metadata
     return {
-        "model_name": app.state.metadata["model_name"],
-        "model_version": app.state.metadata["model_version"],
-        "created_at": app.state.metadata["created_at"],
-        "metrics_holdout": app.state.metadata.get("metrics_holdout"),
-        "feature_columns": app.state.metadata["feature_columns"],
+        "model_version": meta["model_version"],
+        "created_at": meta["created_at"],
+        "sklearn_version": meta["sklearn_version"],
+        "dataset_sha256": meta["dataset_sha256"],
+        "metrics_holdout": meta["metrics_holdout"],
+        "api_version": app.version,
     }
 ```
+
+Les **6 clés** ci-dessus sont celles que le brief exige, sous ces noms exacts
+(les 5 premières viennent du `.json`, `api_version` de `app.version`). Tu peux
+en ajouter d'autres (`model_name`, par exemple), jamais en retirer.
 
 → Utile pour **vérifier en prod** quelle version est servie. Préparation directe
 pour M5 (vérif déploiement CI/CD).
@@ -118,7 +123,7 @@ plante avec 500 — au moins le métier sait que c'est cassé.
 ### Sécurité minimale en M1, durcissement en M5
 
 L'équipe IT de Pyrenex peut tester ton API en local — mais l'image partira tôt
-ou tard en pré-prod. Trois garde-fous **à poser dès M1**, même si le durcissement
+ou tard en pré-prod. Deux garde-fous **à poser dès M1**, même si le durcissement
 complet attend M5 :
 
 ```python
@@ -141,10 +146,24 @@ app.add_middleware(
 - **Authentification** : **différée à M5** (Bearer token / OAuth2) mais déjà
   à pré-câbler dans la doc Swagger via `HTTPBearer`. Pour M1, une API ouverte
   est tolérable **uniquement en local** ou derrière un VPN.
-- **Limite de taille de payload** : configurer une limite de body
-  (~1 Mo suffit pour un scoring) via un middleware ou la config du reverse
-  proxy en M5. Évite qu'un client envoie 100 Mo de JSON par erreur ou par
-  malveillance.
+
+La limite de taille de payload (~1 Mo suffit pour un scoring) est vue en M5.
+
+Pré-câblage de `HTTPBearer` : le bouton « Authorize » apparaît dans Swagger
+(`/docs`), mais **rien n'est bloqué** (`auto_error=False` : une requête sans
+jeton passe quand même) :
+
+```python
+from fastapi import Depends
+from fastapi.security import HTTPBearer
+
+bearer_scheme = HTTPBearer(auto_error=False)  # pré-câblage Swagger, aucune vérification
+
+
+@app.post("/predict", response_model=Prediction, dependencies=[Depends(bearer_scheme)])
+async def predict(application: LoanApplication, request: Request) -> Prediction:
+    ...  # le corps de la route ne change pas
+```
 
 > ⚠️ **À ne jamais livrer ensemble** : une API sans CORS configuré, sans
 > auth **et** avec `--reload` actif. Le triple est synonyme de service
@@ -186,12 +205,13 @@ app = FastAPI(lifespan=lifespan, title="Pyrenex Risk API", version="0.1.0")
 from contextlib import asynccontextmanager
 from pathlib import Path
 import json
-import uuid
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
+
+from app.middleware import LoggingMiddleware  # fourni par le squelette
 
 
 class LoanApplication(BaseModel):
@@ -219,6 +239,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, title="Pyrenex Risk API", version="0.1.0")
+app.add_middleware(LoggingMiddleware)  # pose request.state.request_id
 
 
 @app.get("/health")
@@ -230,17 +251,20 @@ async def health() -> dict[str, str]:
 
 @app.get("/info")
 async def info() -> dict:
+    meta = app.state.metadata
     return {
-        "model_name": app.state.metadata["model_name"],
-        "model_version": app.state.metadata["model_version"],
-        "created_at": app.state.metadata["created_at"],
-        "metrics_holdout": app.state.metadata.get("metrics_holdout"),
+        "model_version": meta["model_version"],
+        "created_at": meta["created_at"],
+        "sklearn_version": meta["sklearn_version"],
+        "dataset_sha256": meta["dataset_sha256"],
+        "metrics_holdout": meta["metrics_holdout"],
+        "api_version": app.version,
     }
 
 
 @app.post("/predict", response_model=Prediction, status_code=status.HTTP_200_OK)
-async def predict(application: LoanApplication) -> Prediction:
-    request_id = str(uuid.uuid4())
+async def predict(application: LoanApplication, request: Request) -> Prediction:
+    request_id = request.state.request_id  # posé par LoggingMiddleware, comme dans le squelette
     try:
         X = pd.DataFrame([application.model_dump()])
         pred = int(app.state.model.predict(X)[0])
@@ -263,12 +287,13 @@ Teste `/predict` avec un body JSON valide → tu reçois classe + probabilité.
 
 1. **Aligne ton schéma `LoanApplication`** sur les `feature_columns` réelles
    de ton `pyrenex_risk_v2.json` (sans inventer).
-2. Ajoute **des bornes Pydantic** (`Field(..., ge=…, le=…)`) sur 3 features
-   issues de ton EDA.
+2. Ajoute **des bornes Pydantic** (`Field(..., ge=…, le=…)`) sur au moins
+   une feature numérique (par exemple `loan_amnt > 0`).
 3. **Teste à la main** sur Swagger un body invalide (champ manquant) →
    tu dois recevoir un 422 propre, **pas un 500**.
-4. Implémente `/info` qui retourne **toutes les clés utiles** de
-   `pyrenex_risk_v2.json`.
+4. Implémente `/info` qui retourne les **6 clés** : `model_version`,
+   `created_at`, `sklearn_version`, `dataset_sha256`, `metrics_holdout`,
+   `api_version`.
 5. **Bonus** : expose le JSON Schema d'entrée pour que le client métier
    génère ses requêtes. Déclare-le en **top-level `GET /schema`** (surtout
    **pas** sous `/predict/…`) :
@@ -288,8 +313,12 @@ Teste `/predict` avec un body JSON valide → tu reçois classe + probabilité.
      lieu du schéma (cf. Pièges). Un `GET /schema` top-level est sans ambiguïté.
 
 **Solution attendue (point 3)** : 422 + body JSON détaillant le champ
-fautif et la règle violée (`field required`, `value is not a valid float`,
-`ensure this value is greater than or equal to 500`).
+fautif et la règle violée. Messages réels de Pydantic 2.10 (version figée
+dans `requirements.txt`) : `Field required` (champ manquant),
+`Input should be a valid number, unable to parse string as a number`
+(`"loan_amnt": "abc"`), `Input should be greater than or equal to 500`
+(`loan_amnt` sous la borne `ge=500`) ou `Input should be greater than 0`
+(borne `gt=0`).
 
 ## Pièges fréquents
 
@@ -302,7 +331,7 @@ fautif et la règle violée (`field required`, `value is not a valid float`,
 | Renvoyer 200 avec une erreur dans `detail` | Le client API ne sait pas qu'il y a eu un problème |
 | Oublier `response_model=Prediction` | Pas de validation de **sortie**, pas de doc Swagger côté retour |
 | `model.predict(application.model_dump())` au lieu de `DataFrame` | sklearn attend un 2D array — passage en `pd.DataFrame([dict])` |
-| Coder le schéma Pydantic **sans avoir vérifié les modalités réelles** du CSV (espaces, casse, accents) | Modalités du payload ≠ modalités d'entraînement → soit 422 si tu utilises `Literal` strict, soit pire : `OneHotEncoder(handle_unknown="ignore")` retourne `[0, …, 0]` silencieusement → **prédiction biaisée stable** (toutes les requêtes renvoient quasi la même proba sans erreur visible). **Toujours** lancer `df["term"].unique()`, `df["grade"].unique()`, etc. avant de figer le schéma. Pour Lending Club spécifiquement : `"36 months"` / `"60 months"` (sans espace). |
+| Coder le schéma Pydantic **sans avoir vérifié les modalités réelles** du CSV (espaces, casse, accents) | Modalités du payload ≠ modalités d'entraînement → soit 422 si tu utilises `Literal` strict, soit pire : `OneHotEncoder(handle_unknown="ignore")` retourne `[0, …, 0]` silencieusement → **prédiction biaisée stable** (toutes les requêtes renvoient quasi la même proba sans erreur visible). **Toujours** lancer `df["term"].unique()`, `df["grade"].unique()`, etc. avant de figer le schéma. Pour Lending Club spécifiquement : `"36 months"` / `"60 months"` (sans espace en début de chaîne). |
 
 ### Symptôme → cause probable
 
@@ -331,7 +360,7 @@ fautif et la règle violée (`field required`, `value is not a valid float`,
 - Doc officielle : [FastAPI — Lifespan events](https://fastapi.tiangolo.com/advanced/events/)
 - Doc officielle : [Pydantic v2 — Fields](https://docs.pydantic.dev/latest/concepts/fields/)
 - Doc officielle : [FastAPI — Body validation](https://fastapi.tiangolo.com/tutorial/body/)
-- Article : [Sebastián Ramírez — FastAPI for ML](https://fastapi.tiangolo.com/python-types/)
+- Doc officielle : [FastAPI — Python Types Intro](https://fastapi.tiangolo.com/python-types/)
 - Pour M5 : *Serving ML at scale*, livre **Building Data Science Applications with FastAPI** (référence bibliothèque interne, dispo auprès de la formatrice) — chapitres sur monitoring et CI/CD.
 
 ## Vérification (checklist apprenant)
@@ -339,7 +368,7 @@ fautif et la règle violée (`field required`, `value is not a valid float`,
 - [ ] Mon schéma `LoanApplication` est aligné sur `feature_columns` du modèle
 - [ ] J'ai au moins une borne `Field(..., gt=…)` ou `ge`/`le` sur un champ numérique (par exemple `loan_amnt > 0`)
 - [ ] `/health` retourne 200 OK avec `{"status": "ok"}`
-- [ ] `/info` retourne version, date, métriques, feature_columns
+- [ ] `/info` retourne les 6 clés : `model_version`, `created_at`, `sklearn_version`, `dataset_sha256`, `metrics_holdout`, `api_version`
 - [ ] `/predict` retourne `{prediction, probability, model_version, request_id}`
 - [ ] Un input invalide reçoit **422**, pas 500
 - [ ] Le modèle est chargé **dans `lifespan`**, pas à chaque requête

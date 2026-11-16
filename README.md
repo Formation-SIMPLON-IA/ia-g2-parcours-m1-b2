@@ -65,7 +65,7 @@ le chargement de ton modèle.
 ## Première vérification : le test de contrat
 
 Une fois ton modèle dans `models/` et `valid_payload` complété dans
-`tests/conftest.py` (une ligne du holdout de M1-B1), lance :
+`tests/conftest.py` (une ligne du holdout de M1-B1 sans valeur vide : `emp_length` et `revol_util` y sont parfois vides), lance :
 
 ```bash
 pytest tests/test_model_contract.py -v

@@ -1,20 +1,18 @@
 # Dockerfile pour service Python ML — Mini-cours
 
 > Brief associé : M1-B2
-> Durée de lecture + pratique : ~35 min
 > Pré-requis : Docker installé et fonctionnel, M0-B2 vu (Docker Compose multi-services).
 
 ## Pourquoi ce mini-cours est différent de M0-B1 ?
 
 En M0-B1, tu avais un **Dockerfile partiel à compléter** sur du sentiment NLP.
-En M1-B2, tu **pars d'une feuille blanche** et tu dois respecter des
+En M1-B2, tu **pars d'un `Dockerfile` à compléter** et tu dois respecter des
 contraintes industrielles :
 
 - **Image légère** (< 1 Go visé) — coût stockage, vitesse pull
 - **User non-root** — sécurité, exigence DSI du client
 - **Layers ordonnées pour le cache** — vitesse rebuild
 - **Healthcheck Docker** — préparation Kubernetes M5
-- **Multi-stage build** (optionnel mais recommandé) — petite image finale
 
 Ces contraintes ne sont pas négociables en production. Pyrenex Crédit ne
 peut pas accepter une image 4 Go qui tourne en root.
@@ -24,7 +22,7 @@ peut pas accepter une image 4 Go qui tourne en root.
 | Approche | Quand l'utiliser ? |
 |---|---|
 | **Dockerfile single-stage** | Notre démarrage M1-B2. Simple, suffisant. |
-| **Dockerfile multi-stage** | À introduire dès que tu compiles (cython, native libs). Bonus M1. |
+| **Dockerfile multi-stage** | À introduire dès que tu compiles (cython, native libs). Un seul stage en M1-B2 ; le multi-stage est vu en M5. |
 | **Distroless (gcr.io/distroless/python3)** | Production hardenée, image minimale. M5+. |
 | **Buildpacks (CNB)** | Génération auto sans Dockerfile. Pratique mais perte de contrôle. |
 | **Nix** | Pour les très exigeants. Pas notre cas. |
@@ -76,9 +74,16 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 ```dockerfile
 RUN useradd --create-home --shell /bin/bash --uid 1000 appuser
-USER appuser
 WORKDIR /home/appuser/app
+# l'application écrit ses logs dans logs/ : ce dossier doit appartenir à appuser
+RUN mkdir -p logs && chown -R appuser:appuser logs
+USER appuser
 ```
+
+`WORKDIR` crée le dossier avec le propriétaire `root`. `logs/` est exclu de
+l'image par le `.dockerignore` : l'application le crée donc au démarrage, et
+elle échoue avec `PermissionError` si `appuser` n'a pas le droit d'écrire
+dans `WORKDIR`. D'où la ligne `RUN mkdir -p logs && chown …` **avant** `USER appuser`.
 
 **Pourquoi** : si l'attaquant compromet ton service, il a les droits
 `appuser` (limités) plutôt que `root` (= machine compromise).
@@ -86,7 +91,7 @@ WORKDIR /home/appuser/app
 ### Healthcheck Docker
 
 ```dockerfile
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 ```
 
@@ -144,17 +149,20 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY --chown=appuser:appuser app/ ./app/
 COPY --chown=appuser:appuser models/ ./models/
 
-# 5. Permissions
+# 5. Dossier de logs : l'app y écrit logs/api.log (sinon PermissionError au démarrage)
+RUN mkdir -p logs && chown -R appuser:appuser logs
+
+# 6. Passage à l'utilisateur non-root (après les COPY et le RUN ci-dessus)
 USER appuser
 
-# 6. Port exposé (documentaire — `docker run -p` reste obligatoire)
+# 7. Port exposé (documentaire — `docker run -p` reste obligatoire)
 EXPOSE 8000
 
-# 7. Healthcheck
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+# 8. Healthcheck
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
-# 8. Démarrage
+# 9. Démarrage
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
@@ -185,9 +193,6 @@ docker stop pyrenex-api && docker rm pyrenex-api
    de 60 s au plus, `docker ps` doit afficher `(healthy)`.
 4. **Vérifie le user** : `docker exec -it pyrenex-api whoami` → `appuser`,
    **pas** `root`.
-5. **Bonus multi-stage** : essaie une version multi-stage qui sépare
-   l'étape de build (avec wheels) de l'étape runtime. Mesure la taille
-   finale.
 
 **Solution attendue (point 1)** : ~600 Mo avec scikit-learn + FastAPI +
 les autres libs. Si tu dépasses 1 Go, vérifie que tu utilises bien
@@ -207,7 +212,7 @@ les autres libs. Si tu dépasses 1 Go, vérifie que tu utilises bien
 | Oublier `start-period` | Le HEALTHCHECK déclenche en `unhealthy` pendant le chargement modèle |
 | Commiter `data/`, `.venv/`, `__pycache__/` dans le contexte build | Image obèse, temps de transfert |
 
-**Astuce** : ajoute un `.dockerignore` :
+Le `.dockerignore` fourni contient notamment :
 
 ```
 .venv/
@@ -221,6 +226,7 @@ tests/
 data/
 *.md
 .env
+logs/
 ```
 
 ### Symptôme → cause probable
@@ -230,7 +236,7 @@ data/
 | Build prend 5 min à chaque fois | Mauvais ordre des layers — `COPY .` avant `RUN pip install` |
 | Image > 2 Go | `python:3.11` au lieu de `python:3.11-slim` OU `--no-cache-dir` manquant |
 | `Connection refused` sur `curl localhost:8000` | `--host` absent du `CMD uvicorn` ou `-p` absent du `docker run` |
-| `Permission denied` au démarrage | `COPY` sans `--chown=appuser:appuser` ou `WORKDIR` non writable par l'user |
+| `PermissionError: … '/home/appuser/app/logs'` ou `Permission denied` au démarrage (le conteneur s'arrête, `docker ps -a` affiche `Exited (1)`) | `logs/` absent ou propriété de `root` : il manque `RUN mkdir -p logs && chown -R appuser:appuser logs` avant `USER appuser` ; ou `COPY` sans `--chown=appuser:appuser` |
 | `docker ps` reste sur `(starting)` indéfiniment | HEALTHCHECK trop strict (timeout trop bas, start-period absent) |
 | `docker stop` timeout 10s | `CMD` en forme shell — passer en forme exec |
 | `joblib.load` `FileNotFoundError` dans container | `COPY models/` manquant ou path relatif au cwd |
@@ -252,7 +258,6 @@ data/
 
 - Doc officielle : [Docker — Best practices for writing Dockerfiles](https://docs.docker.com/develop/develop-images/dockerfile_best-practices/)
 - Article : [Snyk — 10 Docker Security Best Practices](https://snyk.io/blog/10-docker-image-security-best-practices/)
-- Doc officielle : [Docker — Multi-stage builds](https://docs.docker.com/develop/develop-images/multistage-build/)
 - Pour M5 : *Distroless images for Python*, [GoogleContainerTools/distroless](https://github.com/GoogleContainerTools/distroless)
 
 ## Vérification (checklist apprenant)

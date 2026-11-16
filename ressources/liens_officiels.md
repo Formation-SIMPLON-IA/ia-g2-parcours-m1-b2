@@ -20,8 +20,6 @@ Dernière vérification : 2026-05-18
 - **Docker — Best practices for writing Dockerfiles** : <https://docs.docker.com/develop/develop-images/dockerfile_best-practices/>
   - Sections recommandées : *Use a .dockerignore file*, *Minimize the number of layers*
   - État : ✅ vérifié le 2026-05-18
-- **Docker — Multi-stage builds** : <https://docs.docker.com/develop/develop-images/multistage-build/>
-  - État : ✅ vérifié le 2026-05-18
 - **pytest — Fixtures** : <https://docs.pytest.org/en/stable/how-to/fixtures.html>
   - État : ✅ vérifié le 2026-05-18
 - **Loguru — Quickstart** : <https://loguru.readthedocs.io/en/stable/overview.html>
@@ -55,11 +53,10 @@ Dernière vérification : 2026-05-18
   - État : ✅ vérifié le 2026-05-18
 - **Repo template M1-B2** (Formation-SIMPLON-IA) : <https://github.com/Formation-SIMPLON-IA/ia-g2-parcours-m1-b2>
   - Accès via *« Use this template »* — crée ton repo perso `M1-B2-scoring-api-<prenom>`
-  - État : ✅ accessible aux membres de l'organisation (privé)
 
 ## Livres (bibliothèque interne formatrice, non-publics)
 
-- **Building Data Science Applications with FastAPI** (Voron) — disponible
-  dans `/BOOK/`. Chapitres ML serving, monitoring, Docker.
+- **Building Data Science Applications with FastAPI** (Voron) — chapitres
+  ML serving, monitoring, Docker. Disponible auprès de la formatrice.
 - **Aurélien Géron — *Machine Learning avec scikit-Learn* (3ᵉ éd.)** —
   ch. 19 *Training and Deploying at Scale*.
