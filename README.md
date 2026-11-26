@@ -7,8 +7,8 @@
 
 L'énoncé complet est publié sur **Simplonline** : c'est lui qui fait foi pour
 les livrables et les critères. Ce README est ton tableau de bord au quotidien.
-Le travail se fait en 3 temps : séance 1, travail individuel entre les deux
-séances, séance 2 (finitions, questions, rendu). Les durées sont dans l'énoncé.
+Le travail se fait en 2 séances : séance 1 (le squelette tourne), séance 2
+(challenge seuil, tests, logs, doc, rendu). Les durées sont dans l'énoncé.
 
 **Seul `main` est corrigé.** Si tu travailles sur une branche, merge-la dans
 `main` avant le rendu.
@@ -87,18 +87,45 @@ Le détail, les durées et les critères sont dans l'énoncé Simplonline.
 2. Squelette FastAPI : `/health`, `/info`, `/predict` (mini-cours 01)
 3. Dockerfile minimal : build, run, `curl /health` (mini-cours 02)
 
-**Travail individuel entre les deux séances**
+**Séance 2**
 
+8. En ouverture : challenge seuil, dans ton repo M1-B1 (section suivante)
 4. Tests pytest : test de contrat d'abord, puis au moins 3 tests d'API, en local et dans le container (mini-cours 03)
 5. Loguru : enrichir le middleware fourni (mini-cours 04)
 6. README et versionning : schéma Mermaid, démarrage en 3 commandes, `curl /predict`, tag `v0.1.0-api` (mini-cours 05)
-
-**Séance 2**
 
 7. Finitions : relecture, imports, type hints, 3 preuves dans le README, tag poussé, lien déposé sur Simplonline. La formatrice présente aussi quelques points communs vus à la correction de M1-B1 : elle expose, personne n'est interrogé, le résumé est posté dans le fil.
 
 Pour t'aider : Swagger sur `http://localhost:8000/docs`, les mini-cours de
 [`./ressources/`](./ressources/), puis le fil Discord du brief.
+
+---
+
+## Challenge seuil (tâche 8, obligatoire, non noté)
+
+À faire **dans ton repo M1-B1**, avec ton modèle promu `models/pyrenex_risk_v2.joblib`.
+La question du client : *un défaut coûte 5 fois plus cher qu'un bon client refusé.
+À partir de quelle probabilité de défaut refuse-t-on le prêt ?*
+
+1. **Test interne seulement.** Refais le split de la tâche 3 de M1-B1, mêmes
+   paramètres (`test_size=0.2`, `stratify=y`, `random_state=42`), sur
+   `data/lending_club_train.csv`. Le holdout ne sert pas encore.
+2. Calcule `p = pipeline.predict_proba(X_test)[:, 1]`. Pour chaque seuil
+   0,3 / 0,5 / 0,7 : `y_pred = (p >= seuil).astype(int)`, puis précision et
+   rappel de la classe défaut (`precision_score`, `recall_score`) et nombre de
+   refus (`y_pred.sum()`).
+3. Calcule l'accuracy de la règle « tout accepter » (`y_pred` = que des 0) et
+   compare-la à celle de ton modèle à 0,5.
+4. **Choisis ton seuil et écris-le** dans `verdict.md` avant l'étape 5.
+5. Applique ce seuil **une seule fois** au holdout : rappel et précision de la
+   classe défaut tiennent-ils ?
+
+Rendu : section « Seuil » de `verdict.md` (M1-B1), 5 lignes : le seuil retenu et
+pourquoi (avec le coût 5:1), ce qu'il coûte en nombre de refus, ce qu'a donné le
+holdout, et ce que l'accuracy cache sur ce dataset. Commit et push sur `main`.
+
+Piège : choisir le seuil en regardant le holdout, c'est se noter sur la copie
+corrigée. Le holdout confirme, il ne choisit pas.
 
 ---
 

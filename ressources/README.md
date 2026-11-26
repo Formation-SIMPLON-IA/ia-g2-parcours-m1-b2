@@ -1,8 +1,7 @@
 # Ressources M1-B2 — Packager le modèle Pyrenex et l'exposer en API conteneurisée
 
 > Brief associé : **M1-B2**.
-> Mode : individuel, en 3 temps : séance 1, travail individuel entre les deux
-> séances, séance 2. Les durées sont dans l'énoncé Simplonline.
+> Mode : individuel, en 2 séances. Les durées sont dans l'énoncé Simplonline.
 
 Ce dossier rassemble **les 5 mini-cours** auxquels le brief M1-B2 fait
 référence, plus les liens officiels. Le squelette de code est le repo template
@@ -22,11 +21,11 @@ insistent sur les écarts entre intégration (M0) et production (M1+).
 | 1. Reprise du modèle M1-B1 + test de contrat en première vérification | mini-cours M1-B1 `05_Persistance` + section « Le contract test » du [`03`](./03_Pytest_TestClient_essentiel.md) |
 | 2. Squelette FastAPI (`/health`, `/info`, `/predict`) | [`01_FastAPI_Pydantic_ml_essentiel.md`](./01_FastAPI_Pydantic_ml_essentiel.md) |
 | 3. Dockerfile minimal | [`02_Dockerfile_Python_essentiel.md`](./02_Dockerfile_Python_essentiel.md) |
-| **Travail individuel entre les deux séances** | |
+| **Séance 2** | |
+| 8. Challenge seuil (repo M1-B1) | mini-cours M1-B1 `02_Metrics_classif_desequilibree` + section « Challenge seuil » du README |
 | 4. Tests pytest + TestClient | [`03_Pytest_TestClient_essentiel.md`](./03_Pytest_TestClient_essentiel.md) |
 | 5. Loguru middleware | [`04_Loguru_middleware_essentiel.md`](./04_Loguru_middleware_essentiel.md) |
 | 6. Documentation + versionning | [`05_Versionning_modele_essentiel.md`](./05_Versionning_modele_essentiel.md) |
-| **Séance 2** | |
 | 7. Finitions + rendu | n/a |
 
 Chaque mini-cours se consulte **au moment où tu en as besoin**, pendant la
